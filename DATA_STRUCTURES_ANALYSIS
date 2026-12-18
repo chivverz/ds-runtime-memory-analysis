@@ -1,0 +1,158 @@
+# Data Structures Runtime and Memory Analysis
+
+For the full implementations and menu logic, see [PSEUDOCODE.md](PSEUDOCODE.md).
+
+## Overview
+This analysis evaluates **Vector**, **Hash Table** (separate chaining), and **Binary Search Tree (BST)**
+loaders for an academic advising system. Across all three designs, CSV ingestion trims whitespace, normalizes 
+course numbers to uppercase, rejects duplicate course IDs, validates prerequisites only after reading the full file, 
+and clears partial state on errors.
+
+## Line-by-Line Runtime Analysis (Loading Pseudocode)
+
+In the tables below:
+- $n$ = number of valid course lines in the CSV file
+- $k$ = average number of comma-separated tokens per line (a small constant, $O(1)$)
+- $p$ = average number of prerequisites per course ($p \le k - 2$, a small constant, $O(1)$)
+- `validCourseNumbers` is an unordered hash set: membership checks and insertions take **$O(1)$ average** time and **$O(n)$ worst-case** time (if all keys collide).
+
+### A. Vector Loader (`loadCoursesVector`)
+
+| Pseudocode Line | Cost (Avg / Worst) | Executions |
+| :--- | :--- | :--- |
+| `clear courses` | $O(1)$ | $1$ |
+| `open fileName for reading` | $O(1)$ | $1$ |
+| `IF file cannot be opened:` (error guard) | $O(1)$ | $1$ |
+| `rawLines = empty list` / `validCourseNumbers = empty hash set` | $O(1)$ | $1$ |
+| `WHILE file has another line:` | $O(1)$ | $n + 1$ |
+| `line = trim(read next line)` | $O(1)$ | $n$ |
+| `IF line is empty: CONTINUE` | $O(1)$ | $n$ |
+| `tokens = split line by ","` | $O(1)$ | $n$ |
+| `FOR each token IN tokens: token = trim(token)` | $O(k) = O(1)$ | $n$ |
+| `IF number of tokens < 2 OR tokens[0] is empty OR tokens[1] is empty:` | $O(1)$ | $n$ |
+| `courseId = toUpper(tokens[0])` | $O(1)$ | $n$ |
+| `IF courseId is in validCourseNumbers:` (hash set lookup) | $O(1)$ avg / $O(n)$ worst | $n$ |
+| `add courseId to validCourseNumbers` (hash set insert) | $O(1)$ avg / $O(n)$ worst | $n$ |
+| `add tokens to rawLines` | $O(1)$ amortized | $n$ |
+| `close file` | $O(1)$ | $1$ |
+| `FOR each tokens IN rawLines:` | $O(1)$ | $n + 1$ |
+| `newCourse = new Course` / assign `courseNumber` & `title` | $O(1)$ | $n$ |
+| `FOR index FROM 2 TO length(tokens) - 1:` | $O(1)$ | $n \cdot (p + 1)$ |
+| `prereqId = toUpper(tokens[index])` / `IF prereqId is not empty:` | $O(1)$ | $n \cdot p$ |
+| `IF prereqId is NOT in validCourseNumbers:` (hash set lookup) | $O(1)$ avg / $O(n)$ worst | $n \cdot p$ |
+| `add prereqId to newCourse.prerequisites` | $O(1)$ amortized | $n \cdot p$ |
+| `add newCourse to courses` (vector push_back) | $O(1)$ amortized | $n$ |
+| `RETURN true` | $O(1)$ | $1$ |
+
+- **Total Cost Formula:**
+  - **Average Case:** $T(n) = c_1 + c_2 n + c_3(n \cdot p)$ where $p$ is a small constant $\rightarrow$ linear growth.
+  - **Worst Case (hash set collisions):** $T(n) = c_1 + c_2 n + c_3 n^2 + c_4(n \cdot p \cdot n)$.
+- **Big O Complexity:** **$O(n)$ average-case**, **$O(n^2)$ worst-case** (due to worst-case hash set lookups in `validCourseNumbers`).
+
+### B. Hash Table Loader (`loadCoursesHashTable`)
+
+| Pseudocode Line | Cost (Avg / Worst) | Executions |
+| :--- | :--- | :--- |
+| `reset hashTable buckets to empty` | $O(m)$ ($m = 179$, constant) | $1$ |
+| `open fileName for reading` | $O(1)$ | $1$ |
+| `IF file cannot be opened:` (error guard) | $O(1)$ | $1$ |
+| `parsedRows = empty list` / `validCourseNumbers = empty hash set` | $O(1)$ | $1$ |
+| `WHILE file has another line:` | $O(1)$ | $n + 1$ |
+| `line = trim(read next line)` / `IF line is empty: CONTINUE` | $O(1)$ | $n$ |
+| `tokens = split line by ","` / `FOR each token: trim(token)` | $O(k) = O(1)$ | $n$ |
+| `IF number of tokens < 2 OR tokens[0] is empty OR tokens[1] is empty:` | $O(1)$ | $n$ |
+| `courseId = toUpper(tokens[0])` | $O(1)$ | $n$ |
+| `IF courseId is in validCourseNumbers:` | $O(1)$ avg / $O(n)$ worst | $n$ |
+| `add courseId to validCourseNumbers` | $O(1)$ avg / $O(n)$ worst | $n$ |
+| `add tokens to parsedRows` | $O(1)$ amortized | $n$ |
+| `close file` | $O(1)$ | $1$ |
+| `FOR each tokens IN parsedRows:` | $O(1)$ | $n + 1$ |
+| `newCourse = new Course` / assign `courseNumber` & `title` | $O(1)$ | $n$ |
+| `FOR index FROM 2 TO length(tokens) - 1:` | $O(1)$ | $n \cdot (p + 1)$ |
+| `prereqId = toUpper(tokens[index])` / `IF prereqId is not empty:` | $O(1)$ | $n \cdot p$ |
+| `IF prereqId is NOT in validCourseNumbers:` | $O(1)$ avg / $O(n)$ worst | $n \cdot p$ |
+| `add prereqId to newCourse.prerequisites` | $O(1)$ amortized | $n \cdot p$ |
+| `hashTable.insert(newCourse)` (hash + append to bucket chain) | $O(1)$ avg / $O(n)$ worst | $n$ |
+| `RETURN true` | $O(1)$ | $1$ |
+
+- **Total Cost Formula:**
+  - **Average Case:** $T(n) = c_1 + c_2 n + c_3(n \cdot p)$.
+  - **Worst Case (all keys collide into one bucket chain):** $T(n) = c_1 + c_2 n + c_3(n \cdot p \cdot n) + c_4 n^2$.
+- **Big O Complexity:** **$O(n)$ average-case**, **$O(n^2)$ worst-case**.
+
+### C. Binary Search Tree Loader (`loadCoursesBST`)
+
+| Pseudocode Line | Cost (Avg / Worst) | Executions |
+| :--- | :--- | :--- |
+| `tree.root = null` | $O(1)$ | $1$ |
+| `open fileName for reading` | $O(1)$ | $1$ |
+| `IF file cannot be opened:` (error guard) | $O(1)$ | $1$ |
+| `parsedRows = empty list` / `validCourseNumbers = empty hash set` | $O(1)$ | $1$ |
+| `WHILE file has another line:` | $O(1)$ | $n + 1$ |
+| `line = trim(read next line)` / `IF line is empty: CONTINUE` | $O(1)$ | $n$ |
+| `tokens = split line by ","` / `FOR each token: trim(token)` | $O(k) = O(1)$ | $n$ |
+| `IF number of tokens < 2 OR tokens[0] is empty OR tokens[1] is empty:` | $O(1)$ | $n$ |
+| `courseId = toUpper(tokens[0])` | $O(1)$ | $n$ |
+| `IF courseId is in validCourseNumbers:` | $O(1)$ avg / $O(n)$ worst | $n$ |
+| `add courseId to validCourseNumbers` | $O(1)$ avg / $O(n)$ worst | $n$ |
+| `add tokens to parsedRows` | $O(1)$ amortized | $n$ |
+| `close file` | $O(1)$ | $1$ |
+| `FOR each tokens IN parsedRows:` | $O(1)$ | $n + 1$ |
+| `newCourse = new Course` / assign `courseNumber` & `title` | $O(1)$ | $n$ |
+| `FOR index FROM 2 TO length(tokens) - 1:` | $O(1)$ | $n \cdot (p + 1)$ |
+| `prereqId = toUpper(tokens[index])` / `IF prereqId is not empty:` | $O(1)$ | $n \cdot p$ |
+| `IF prereqId is NOT in validCourseNumbers:` | $O(1)$ avg / $O(n)$ worst | $n \cdot p$ |
+| `add prereqId to newCourse.prerequisites` | $O(1)$ amortized | $n \cdot p$ |
+| `tree.insert(newCourse)` (traverse height $h$ to leaf) | $O(\log n)$ avg / $O(n)$ worst | $n$ |
+| `RETURN true` | $O(1)$ | $1$ |
+
+- **Total Cost Formula:**
+  - **Average Case (balanced tree height $\log n$):** $T(n) = c_1 + c_2 n + c_3(n \cdot p) + c_4(n \log n)$.
+  - **Worst Case (skewed tree from pre-sorted CSV input):** $T(n) = c_1 + c_2 n + c_3(n \cdot p \cdot n) + c_4 n^2$.
+- **Big O Complexity:** **$O(n \log n)$ average-case**, **$O(n^2)$ worst-case**.
+
+## Memory Use Evaluation
+
+| Data Structure | Stored Structure Memory | Temporary Loading & Printing Overhead | Overall Space Complexity |
+| :--- | :--- | :--- | :--- |
+| **Vector** | Stores $n$ `Course` objects in one contiguous dynamic array with zero per-element pointer overhead. Capacity may briefly over-allocate (up to $2n$) during resizing. | Uses $O(n)$ temporary memory during loading (`rawLines` and `validCourseNumbers`) and $O(n)$ extra memory when copying and running Merge Sort for `printSortedCoursesVector`. | **$O(n)$** (lowest base memory footprint) |
+| **Hash Table** | Allocates a fixed bucket array of size $m$ (e.g., 179 `HashNode` headers) regardless of $n$, plus dynamically allocated `HashNode` pointers (`next`) for collisions. Unused buckets waste empty slot memory when $n$ is small. | Uses $O(n)$ temporary memory during loading (`parsedRows` and `validCourseNumbers`), plus $O(n)$ extra space to copy all nodes into `collectedCourses` and run Merge Sort on every sorted print request. | **$O(m + n) = O(n)$** |
+| **Binary Search Tree** | Allocates $n$ `TreeNode` objects, each storing a `Course` plus two child pointers (`left` and `right`). No unused bucket slots are allocated. | Uses $O(n)$ temporary memory during loading (`parsedRows` and `validCourseNumbers`), zero extra copy buffer to print sorted output, and $O(h)$ recursion stack space during `printInOrder` ($O(\log n)$ balanced, $O(n)$ skewed). | **$O(n)$** |
+
+## Advantages and Disadvantages for Advisors' Tasks
+
+Academic advisors rely on two primary operations once courses are loaded:
+1. **Task 1 — Single-Course Lookup (`Option 3`):** Looking up one specific course and resolving each of its prerequisite course titles.
+2. **Task 2 — Sorted Catalog Display (`Option 2`):** Printing the entire course catalog in ascending alphanumeric order.
+
+### Vector
+- **Advantages:**
+  - Contiguous memory layout gives excellent CPU cache locality and minimal per-record memory overhead.
+  - Simple to iterate over sequentially once sorted.
+- **Disadvantages:**
+  - **Task 1 (Single-Course Lookup):** Searching an unsorted vector requires an $O(n)$ linear scan for the target course plus $O(n)$ scans for each prerequisite title ($O(p \cdot n)$ total).
+  - **Task 2 (Sorted Catalog Display):** Does not maintain sorted order automatically; printing alphanumerically requires copying and running an $O(n \log n)$ Merge Sort unless kept permanently sorted (which makes insertions $O(n)$).
+
+### Hash Table
+- **Advantages:**
+  - **Task 1 (Single-Course Lookup):** Computes the bucket index directly from the course number, yielding **$O(1)$ average** lookup time for both the requested course and its prerequisite titles.
+- **Disadvantages:**
+  - **Task 2 (Sorted Catalog Display):** Hash functions scatter keys across buckets with no ordering. Every time an advisor prints the sorted course list, the program must traverse all $m$ buckets, copy all $n$ courses into a temporary list, and run an **$O(n \log n)$ Merge Sort**.
+  - Poor hash distribution or high load factors can cause bucket collisions that degrade lookups toward $O(n)$.
+
+### Binary Search Tree (BST)
+- **Advantages:**
+  - **Task 1 (Single-Course Lookup):** Eliminates half of the remaining search space at each comparison, delivering **$O(\log n)$ average** lookups for the target course and its prerequisites without needing extra bucket memory.
+  - **Task 2 (Sorted Catalog Display):** Maintains alphanumeric ordering inherently through its left-to-right node invariant. An in-order traversal prints the entire sorted catalog in **$O(n)$ time** with zero auxiliary sorting buffers.
+- **Disadvantages:**
+  - **Skew Risk:** If the input CSV file is already sorted or nearly sorted—which is common in registrar course exports—inserting rows sequentially causes an ordinary BST to degenerate into a right-leaning linked list of height $O(n)$, slowing both loading and lookups to $O(n)$.
+
+## Final Recommendation
+
+**Recommended Data Structure: Binary Search Tree (BST) with Skew Mitigation**
+
+For ABCU's advising program, a **Binary Search Tree** is the best overall architectural choice when balancing lookup speed, sorted reporting, and memory efficiency:
+
+1. **Direct Comparison with the Hash Table:** While a Hash Table finds an individual course faster on average ($O(1)$ vs. $O(\log n)$), for a typical university department catalog of a few hundred courses, $O(\log_2 250) \approx 8$ string comparisons—virtually instantaneous to an advisor. In exchange for those few extra comparisons during a lookup, the BST completely avoids the Hash Table's biggest bottleneck: having to extract all records into a separate container and execute an **$O(n \log n)$ Merge Sort** every time an advisor requests the alphanumeric course list. Instead, the BST produces the sorted list natively via an $O(n)$ in-order traversal.
+2. **Direct Comparison with the Vector:** Unlike an unsorted Vector, the BST avoids $O(n)$ linear scans during course and prerequisite lookups and requires no extra copy buffers to print in sorted order.
+3. **Mitigating Unbalanced Tree Risk:** Because registrar CSV files are frequently exported in nearly sorted alphanumeric order, inserting rows sequentially into a standard BST risks creating a skewed, one-sided tree ($O(n)$ height). To prevent this in production, the BST should either use a **self-balancing BST** (such as an **AVL Tree** or **Red-Black Tree**, which guarantees $O(\log n)$ height via rotations on insert) or **shuffle `parsedRows` before insertion** during Pass 2 of `loadCoursesBST` so keys enter in randomized order and produce a balanced tree with high probability.
