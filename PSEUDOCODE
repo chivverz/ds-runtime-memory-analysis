@@ -1,0 +1,423 @@
+# Data Structures Pseudocode
+
+## Overview
+Pseudocode for Vector, Hash Table (separate chaining), Binary Search Tree (BST), and advising menu workflows 
+in an academic advising system. All loaders normalize course records from CSV, reject duplicate IDs, validate 
+prerequisites after reading, and clear partial data on validation errors.
+
+---
+
+## 1. Vector Implementation
+
+```text
+STRUCT Course:
+    courseNumber (string)
+    title (string)
+    prerequisites (list of strings)
+
+FUNCTION trim(text):
+    remove leading and trailing whitespace from text
+    RETURN trimmed text
+
+FUNCTION toUpper(text):
+    convert all characters in text to uppercase
+    RETURN uppercased text
+
+FUNCTION findCourseByNumber(courses, targetNumber):
+    target = toUpper(trim(targetNumber))
+    FOR each course IN courses:
+        IF course.courseNumber == target:
+            RETURN course
+    RETURN not found
+
+FUNCTION loadCoursesVector(fileName, courses):
+    clear courses
+    open fileName for reading
+    IF file cannot be opened:
+        PRINT "Error: Could not open file."
+        clear courses
+        RETURN false
+
+    rawLines = empty list
+    validCourseNumbers = empty hash set
+
+    // Pass 1: Read lines, validate required columns, check duplicates, and collect valid IDs
+    WHILE file has another line:
+        line = trim(read next line)
+        IF line is empty:
+            CONTINUE
+        tokens = split line by ","
+        FOR each token IN tokens:
+            token = trim(token)
+        IF number of tokens < 2 OR tokens[0] is empty OR tokens[1] is empty:
+            PRINT "Error: Invalid row format."
+            clear courses
+            close file
+            RETURN false
+        courseId = toUpper(tokens[0])
+        IF courseId is in validCourseNumbers:
+            PRINT "Error: Duplicate course number " + courseId
+            clear courses
+            close file
+            RETURN false
+        add courseId to validCourseNumbers
+        add tokens to rawLines
+    close file
+
+    // Pass 2: Build Course objects and verify every prerequisite exists in validCourseNumbers
+    FOR each tokens IN rawLines:
+        newCourse = new Course
+        newCourse.courseNumber = toUpper(tokens[0])
+        newCourse.title = tokens[1]
+        FOR index FROM 2 TO length(tokens) - 1:
+            prereqId = toUpper(tokens[index])
+            IF prereqId is not empty:
+                IF prereqId is NOT in validCourseNumbers:
+                    PRINT "Error: Missing prerequisite " + prereqId + " for " + newCourse.courseNumber
+                    clear courses
+                    RETURN false
+                add prereqId to newCourse.prerequisites
+        add newCourse to courses
+    RETURN true
+
+FUNCTION searchCourseVector(courses, courseNumber):
+    course = findCourseByNumber(courses, courseNumber)
+    IF course is not found:
+        PRINT "Course not found."
+        RETURN
+    PRINT course.courseNumber + ": " + course.title
+    IF course.prerequisites is empty:
+        PRINT "Prerequisites: None"
+    ELSE:
+        PRINT "Prerequisites:"
+        FOR each prereqId IN course.prerequisites:
+            prereqCourse = findCourseByNumber(courses, prereqId)
+            IF prereqCourse is found:
+                PRINT "  - " + prereqCourse.courseNumber + ": " + prereqCourse.title
+            ELSE:
+                PRINT "  - " + prereqId
+
+FUNCTION printSortedCoursesVector(courses):
+    IF courses is empty:
+        PRINT "No courses loaded."
+        RETURN
+    sortedCourses = copy of courses
+    mergeSort(sortedCourses) // Sort in ascending alphanumeric order by courseNumber using Merge Sort
+    FOR each course IN sortedCourses:
+        PRINT course.courseNumber + ": " + course.title
+        IF course.prerequisites is empty:
+            PRINT "  Prerequisites: None"
+        ELSE:
+            PRINT "  Prerequisites: " + join(course.prerequisites, ", ")
+```
+
+---
+
+## 2. Hash Table Implementation
+
+```text
+STRUCT Course:
+    courseNumber (string)
+    title (string)
+    prerequisites (list of strings)
+
+STRUCT HashNode:
+    course (Course)
+    key (unsigned integer)
+    next (pointer to HashNode or null)
+
+CLASS HashTable:
+    buckets = array of HashNode of size tableSize (default 179), each initialized with key = EMPTY_KEY and next = null
+
+    FUNCTION hash(courseNumber):
+        numericHash = 0
+        FOR each character ch IN courseNumber:
+            numericHash = (numericHash * 31 + ASCII(ch)) mod LARGE_PRIME
+        RETURN numericHash mod tableSize
+
+    FUNCTION insert(course):
+        bucketIndex = hash(course.courseNumber)
+        head = reference to buckets[bucketIndex]
+        IF head.key == EMPTY_KEY:
+            head.key = bucketIndex
+            head.course = course
+            head.next = null
+            RETURN
+        current = head
+        WHILE current.next is not null:
+            current = current.next
+        newNode = new HashNode(course, bucketIndex, null)
+        current.next = newNode
+
+    FUNCTION find(courseNumber):
+        target = toUpper(trim(courseNumber))
+        bucketIndex = hash(target)
+        current = reference to buckets[bucketIndex]
+        WHILE current is not null AND current.key != EMPTY_KEY:
+            IF current.course.courseNumber == target:
+                RETURN current.course
+            current = current.next
+        RETURN not found
+
+FUNCTION loadCoursesHashTable(fileName, hashTable):
+    reset hashTable buckets to empty
+    open fileName for reading
+    IF file cannot be opened:
+        PRINT "Error: Could not open file."
+        RETURN false
+
+    parsedRows = empty list
+    validCourseNumbers = empty hash set
+
+    // Pass 1: Read, validate minimum fields, check duplicates, and record valid course numbers
+    WHILE file has another line:
+        line = trim(read next line)
+        IF line is empty:
+            CONTINUE
+        tokens = split line by ","
+        FOR each token IN tokens:
+            token = trim(token)
+        IF number of tokens < 2 OR tokens[0] is empty OR tokens[1] is empty:
+            PRINT "Error: Invalid row format."
+            reset hashTable buckets to empty
+            close file
+            RETURN false
+        courseId = toUpper(tokens[0])
+        IF courseId is in validCourseNumbers:
+            PRINT "Error: Duplicate course number " + courseId
+            reset hashTable buckets to empty
+            close file
+            RETURN false
+        add courseId to validCourseNumbers
+        add tokens to parsedRows
+    close file
+
+    // Pass 2: Validate prerequisites and insert Course objects into the hash table
+    FOR each tokens IN parsedRows:
+        newCourse = new Course
+        newCourse.courseNumber = toUpper(tokens[0])
+        newCourse.title = tokens[1]
+        FOR index FROM 2 TO length(tokens) - 1:
+            prereqId = toUpper(tokens[index])
+            IF prereqId is not empty:
+                IF prereqId is NOT in validCourseNumbers:
+                    PRINT "Error: Missing prerequisite " + prereqId + " for " + newCourse.courseNumber
+                    reset hashTable buckets to empty
+                    RETURN false
+                add prereqId to newCourse.prerequisites
+        hashTable.insert(newCourse)
+    RETURN true
+
+FUNCTION searchCourseHashTable(hashTable, courseNumber):
+    course = hashTable.find(courseNumber)
+    IF course is not found:
+        PRINT "Course not found."
+        RETURN
+    PRINT course.courseNumber + ": " + course.title
+    IF course.prerequisites is empty:
+        PRINT "Prerequisites: None"
+    ELSE:
+        PRINT "Prerequisites:"
+        FOR each prereqId IN course.prerequisites:
+            prereqCourse = hashTable.find(prereqId)
+            IF prereqCourse is found:
+                PRINT "  - " + prereqCourse.courseNumber + ": " + prereqCourse.title
+            ELSE:
+                PRINT "  - " + prereqId
+
+FUNCTION printSortedCoursesHashTable(hashTable):
+    collectedCourses = empty list
+    FOR index FROM 0 TO hashTable.tableSize - 1:
+        current = reference to hashTable.buckets[index]
+        WHILE current is not null AND current.key != EMPTY_KEY:
+            add current.course to collectedCourses
+            current = current.next
+    IF collectedCourses is empty:
+        PRINT "No courses loaded."
+        RETURN
+    mergeSort(collectedCourses) // Sort in ascending alphanumeric order by courseNumber using Merge Sort
+    FOR each course IN collectedCourses:
+        PRINT course.courseNumber + ": " + course.title
+        IF course.prerequisites is empty:
+            PRINT "  Prerequisites: None"
+        ELSE:
+            PRINT "  Prerequisites: " + join(course.prerequisites, ", ")
+```
+
+---
+
+## 3. Binary Search Tree Implementation
+
+```text
+STRUCT Course:
+    courseNumber (string)
+    title (string)
+    prerequisites (list of strings)
+
+STRUCT TreeNode:
+    course (Course)
+    left (pointer to TreeNode or null)
+    right (pointer to TreeNode or null)
+
+CLASS BinarySearchTree:
+    root = null
+
+    FUNCTION insert(course):
+        newNode = new TreeNode(course, null, null)
+        IF root is null:
+            root = newNode
+            RETURN
+        current = root
+        WHILE current is not null:
+            IF course.courseNumber < current.course.courseNumber:
+                IF current.left is null:
+                    current.left = newNode
+                    RETURN
+                current = current.left
+            ELSE IF course.courseNumber > current.course.courseNumber:
+                IF current.right is null:
+                    current.right = newNode
+                    RETURN
+                current = current.right
+            ELSE:
+                PRINT "Error: Duplicate course number " + course.courseNumber
+                RETURN
+
+    FUNCTION find(courseNumber):
+        target = toUpper(trim(courseNumber))
+        current = root
+        WHILE current is not null:
+            IF current.course.courseNumber == target:
+                RETURN current.course
+            ELSE IF target < current.course.courseNumber:
+                current = current.left
+            ELSE:
+                current = current.right
+        RETURN not found
+
+    FUNCTION printInOrder(node):
+        IF node is null:
+            RETURN
+        printInOrder(node.left)
+        PRINT node.course.courseNumber + ": " + node.course.title
+        IF node.course.prerequisites is empty:
+            PRINT "  Prerequisites: None"
+        ELSE:
+            PRINT "  Prerequisites: " + join(node.prerequisites, ", ")
+        printInOrder(node.right)
+
+FUNCTION loadCoursesBST(fileName, tree):
+    tree.root = null
+    open fileName for reading
+    IF file cannot be opened:
+        PRINT "Error: Could not open file."
+        RETURN false
+
+    parsedRows = empty list
+    validCourseNumbers = empty hash set
+
+    // Pass 1: Read lines, validate minimum columns, check duplicates, and record valid IDs
+    WHILE file has another line:
+        line = trim(read next line)
+        IF line is empty:
+            CONTINUE
+        tokens = split line by ","
+        FOR each token IN tokens:
+            token = trim(token)
+        IF number of tokens < 2 OR tokens[0] is empty OR tokens[1] is empty:
+            PRINT "Error: Invalid row format."
+            tree.root = null
+            close file
+            RETURN false
+        courseId = toUpper(tokens[0])
+        IF courseId is in validCourseNumbers:
+            PRINT "Error: Duplicate course number " + courseId
+            tree.root = null
+            close file
+            RETURN false
+        add courseId to validCourseNumbers
+        add tokens to parsedRows
+    close file
+
+    // Pass 2: Validate prerequisites and insert Course objects into the BST
+    FOR each tokens IN parsedRows:
+        newCourse = new Course
+        newCourse.courseNumber = toUpper(tokens[0])
+        newCourse.title = tokens[1]
+        FOR index FROM 2 TO length(tokens) - 1:
+            prereqId = toUpper(tokens[index])
+            IF prereqId is not empty:
+                IF prereqId is NOT in validCourseNumbers:
+                    PRINT "Error: Missing prerequisite " + prereqId + " for " + newCourse.courseNumber
+                    tree.root = null
+                    RETURN false
+                add prereqId to newCourse.prerequisites
+        tree.insert(newCourse)
+    RETURN true
+
+FUNCTION searchCourseBST(tree, courseNumber):
+    course = tree.find(courseNumber)
+    IF course is not found:
+        PRINT "Course not found."
+        RETURN
+    PRINT course.courseNumber + ": " + course.title
+    IF course.prerequisites is empty:
+        PRINT "Prerequisites: None"
+    ELSE:
+        PRINT "Prerequisites:"
+        FOR each prereqId IN course.prerequisites:
+            prereqCourse = tree.find(prereqId)
+            IF prereqCourse is found:
+                PRINT "  - " + prereqCourse.courseNumber + ": " + prereqCourse.title
+            ELSE:
+                PRINT "  - " + prereqId
+
+FUNCTION printSortedCoursesBST(tree):
+    IF tree.root is null:
+        PRINT "No courses loaded."
+        RETURN
+    tree.printInOrder(tree.root)
+```
+
+---
+
+## 4. Advising Menu
+
+```text
+FUNCTION runAdvisingMenu():
+    dataLoaded = false
+    choice = 0
+    WHILE choice != 9:
+        PRINT "1. Load Courses"
+        PRINT "2. Print Course List (Alphanumeric)"
+        PRINT "3. Print Course Information and Prerequisites"
+        PRINT "9. Exit"
+        READ choice
+        SWITCH choice:
+            CASE 1:
+                PROMPT for fileName
+                dataLoaded = loadCourses(fileName, dataStructure)
+                IF dataLoaded is true:
+                    PRINT "Courses loaded successfully."
+                BREAK
+            CASE 2:
+                IF dataLoaded is false:
+                    PRINT "Please load course data first (Option 1)."
+                ELSE:
+                    printSortedCourses(dataStructure)
+                BREAK
+            CASE 3:
+                IF dataLoaded is false:
+                    PRINT "Please load course data first (Option 1)."
+                ELSE:
+                    PROMPT for courseNumber
+                    searchCourse(dataStructure, courseNumber)
+                BREAK
+            CASE 9:
+                PRINT "Exiting advising program."
+                BREAK
+            DEFAULT:
+                PRINT "Invalid option. Please choose 1, 2, 3, or 9."
+                BREAK
+```
+    
